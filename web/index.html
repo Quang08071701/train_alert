@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cảnh Báo Tàu</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background: #f0f0f0;
+        }
+
+        h1 {
+            color: #333;
+        }
+
+        .status {
+            font-size: 2rem;
+            margin: 20px;
+        }
+
+        .status span {
+            padding: 10px 20px;
+            border-radius: 5px;
+        }
+        .train-yes {
+            background: red;
+            color: white;
+        }
+        .train-no {
+            background: green;
+            color: white;
+        }
+
+        .sensor-data {
+            margin: 20px;
+            font-size: 1.2rem;
+        }
+
+        .time {
+            margin: 10px;
+            color: #555;
+        }
+
+        .chart-container {
+            width: 90%;
+            margin: auto;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Cảnh Báo Tàu </h1>
+    <div class="status">Tàu: <span id="trainStatus">Đang tải...</span></div>
+    <div class="sensor-data">
+        <p>Khoảng cách cảm biến 1: <span id="dist1">--</span> cm</p>
+        <p>Khoảng cách cảm biến 2: <span id="dist2">--</span> cm</p>
+    </div>
+    <div class="time">Phát hiện tàu: <span id="timeDetected">--</span></div>
+
+    <div class="chart-container">
+        <canvas id="distanceChart"></canvas>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyAlzC7USzQ3eMw9IiPg3u3mYwkPuEyTpMw",
+            databaseURL: "https://esp32-e1ba6-default-rtdb.firebaseio.com/"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        const ctx = document.getElementById('distanceChart').getContext('2d');
+        const distanceChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    {
+                        label: 'Sensor 1 (cm)',
+                        data: [],
+                        borderColor: 'blue',
+                        fill: false,
+                        tension: 0.1
+                    },
+                    {
+                        label: 'Sensor 2 (cm)',
+                        data: [],
+                        borderColor: 'orange',
+                        fill: false,
+                        tension: 0.1
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    x: { title: { display: true, text: 'Thời gian' } },
+                    y: { 
+                        title: { display: true, text: 'Khoảng cách (cm)' },
+                        min: 0,
+                        max: 80
+                    }
+                }
+            }
+        });
+        db.ref("/").on("value", (snapshot) => {
+            const data = snapshot.val();
+
+            // Cập nhật trạng thái tàu
+            const trainDetected = data.trainDetected;
+            const statusEl = document.getElementById("trainStatus");
+            if (trainDetected) {
+                statusEl.textContent = "CÓ TÀU";
+                statusEl.className = "train-yes";
+            } else {
+                statusEl.textContent = "KHÔNG CÓ TÀU";
+                statusEl.className = "train-no";
+            }
+
+            // Cập nhật khoảng cách cảm biến
+            const dist1 = data.sensor.distance1.toFixed(2);
+            const dist2 = data.sensor.distance2.toFixed(2);
+            document.getElementById("dist1").textContent = dist1;
+            document.getElementById("dist2").textContent = dist2;
+
+            // Cập nhật thời gian phát hiện tàu
+            document.getElementById("timeDetected").textContent = data.timeDetected;
+
+            // Thêm dữ liệu vào biểu đồ (giữ tối đa 10 điểm)
+            const currentTime = new Date().toLocaleTimeString();
+            if (distanceChart.data.labels.length > 10) {
+                distanceChart.data.labels.shift();
+                distanceChart.data.datasets[0].data.shift();
+                distanceChart.data.datasets[1].data.shift();
+            }
+            distanceChart.data.labels.push(currentTime);
+            distanceChart.data.datasets[0].data.push(dist1);
+            distanceChart.data.datasets[1].data.push(dist2);
+            distanceChart.update();
+        });
+    </script>
+</body>
+
+</html>
